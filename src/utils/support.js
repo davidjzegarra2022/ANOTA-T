@@ -47,6 +47,11 @@ const MESSAGES = {
     `Me interesa el *plan ${planName}* para mi negocio.`,
     '¿Me cuentan cómo empezar? ¡Gracias!',
   ],
+  annual: ({ planName, price }) => [
+    'Hola equipo ANOTA-T 👋',
+    `Quiero el *plan anual ${planName}*${price ? ` (${price} por 365 días)` : ''}.`,
+    '¿Me indican cómo hacer el pago? ¡Gracias!',
+  ],
   improve: ({ merchant, planName }) => [
     'Hola equipo ANOTA-T 👋',
     `Quiero *mejorar mi plan*${planName ? ` (hoy tengo ${planName})` : ''} para recibir más pedidos.`,
