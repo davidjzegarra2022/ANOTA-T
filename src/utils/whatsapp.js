@@ -4,6 +4,7 @@ import { dateFieldLabel } from './dates'
 import { ORDER_STATUS_LABELS } from './orders'
 import { trackingLink } from './tracking'
 import { buildWhatsAppUrl } from './whatsappUrl'
+import { itemsLines } from './orderItems'
 
 export { buildWhatsAppUrl }
 
@@ -46,6 +47,13 @@ export function buildWhatsAppSummary(form, merchant) {
     lines.push(line('🏙️', 'Ubicación', [form.department, form.provinceDistrict].filter(Boolean).join(' / ')))
     lines.push(line('📝', 'Referencia', form.reference))
     lines.push(line('💳', 'Método de pago', PAYMENT_LABELS[form.paymentMethod] ?? form.paymentMethod))
+  }
+
+  const detail = itemsLines(form.items)
+  if (detail.length) {
+    lines.push('')
+    lines.push('🛒 *Detalle del pedido:*')
+    detail.forEach((l) => lines.push(l.startsWith('Total:') ? `💰 *${l}*` : `• ${l}`))
   }
 
   lines.push('')

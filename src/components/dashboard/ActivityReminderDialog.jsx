@@ -1,17 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { REMINDER_CATEGORIES, dayKey, newReminder } from '../../utils/reminders'
+import { DEFAULT_REMIND_BEFORE, REMIND_BEFORE_OPTIONS, REMINDER_CATEGORIES, dayKey, defaultReminderWhen, newReminder, remindBeforeLabel } from '../../utils/reminders'
 import { IconBell, IconCalendar, IconStar, IconX } from '../icons'
 
-const pad = (n) => String(n).padStart(2, '0')
-
-/** Próximo cuarto de hora, con 30 minutos de margen, como hora por defecto. */
-function defaultWhen() {
-  const d = new Date(Date.now() + 30 * 60000)
-  d.setSeconds(0, 0)
-  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15)
-  return { date: dayKey(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }
-}
 
 /**
  * Cuadro "Recordar una actividad": crea un recordatorio normal (misma lógica
@@ -19,12 +10,13 @@ function defaultWhen() {
  * entra a los avisos de la campanita: 6 h antes y a la hora exacta.
  */
 export default function ActivityReminderDialog({ onCreate, onClose }) {
-  const when = useRef(defaultWhen()).current
+  const when = useRef(defaultReminderWhen()).current
   const [text, setText] = useState('')
   const [date, setDate] = useState(when.date)
   const [time, setTime] = useState(when.time)
   const [category, setCategory] = useState('general')
   const [important, setImportant] = useState(false)
+  const [remindBefore, setRemindBefore] = useState(DEFAULT_REMIND_BEFORE)
   const [error, setError] = useState(null)
   const inputRef = useRef(null)
   const today = dayKey()
@@ -59,7 +51,7 @@ export default function ActivityReminderDialog({ onCreate, onClose }) {
       return
     }
     setError(null)
-    onCreate(newReminder({ text: value, dueDate: date, dueTime: time, category, important }))
+    onCreate(newReminder({ text: value, dueDate: date, dueTime: time, category, important, remindBefore }))
     onClose()
   }
 
@@ -116,6 +108,17 @@ export default function ActivityReminderDialog({ onCreate, onClose }) {
             </label>
           </div>
 
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-extrabold tracking-wide text-muted uppercase">⏰ Aviso previo</span>
+            <select value={remindBefore} onChange={(e) => setRemindBefore(Number(e.target.value))} aria-label="Aviso previo" className="input-field text-sm">
+              {REMIND_BEFORE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
               <span className="mb-1 block text-[11px] font-extrabold tracking-wide text-muted uppercase">Categoría</span>
@@ -143,8 +146,8 @@ export default function ActivityReminderDialog({ onCreate, onClose }) {
           </div>
 
           <p className="rounded-xl bg-surface px-3 py-2 text-[11.5px] leading-relaxed text-muted">
-            Te avisamos <b className="text-navy">6 horas antes</b> y otra vez <b className="text-navy">a la hora exacta</b>. Se guarda en tu lista y se
-            sincroniza con tu cuenta.
+            Te avisamos {remindBefore ? (<><b className="text-navy">{remindBeforeLabel(remindBefore)}</b> y otra vez </>) : null}
+            <b className="text-navy">a la hora exacta</b>. Se guarda en tu lista y se sincroniza con tu cuenta.
           </p>
 
           {error && (

@@ -15,6 +15,47 @@ export const REMINDER_CATEGORIES = [
   { id: 'general', label: 'General', color: '#7c3aed' },
 ]
 
+// Aviso previo: cuántos minutos antes de la hora avisar (además de a la hora
+// exacta). Los recordatorios antiguos, sin este dato, avisan 6 horas antes.
+export const REMIND_BEFORE_OPTIONS = [
+  { value: 0, label: 'Sin aviso previo', short: '' },
+  { value: 10, label: '10 minutos antes', short: '10 min antes' },
+  { value: 30, label: '30 minutos antes', short: '30 min antes' },
+  { value: 60, label: '1 hora antes', short: '1 h antes' },
+  { value: 120, label: '2 horas antes', short: '2 h antes' },
+  { value: 360, label: '6 horas antes', short: '6 h antes' },
+  { value: 1440, label: '1 día antes', short: '1 día antes' },
+]
+export const DEFAULT_REMIND_BEFORE = 60
+export const LEGACY_REMIND_BEFORE = 360
+
+/** Minutos de aviso previo de un recordatorio (los antiguos: 6 h). */
+export function remindBeforeOf(r) {
+  const v = r?.remindBefore
+  return Number.isInteger(v) && v >= 0 && v <= 10080 ? v : LEGACY_REMIND_BEFORE
+}
+
+/** '30 min antes', '1 h antes'… (o '' si no tiene aviso previo). */
+export function remindBeforeLabel(minutes) {
+  const known = REMIND_BEFORE_OPTIONS.find((o) => o.value === minutes)
+  if (known) return known.short
+  if (!minutes) return ''
+  return minutes % 60 === 0 ? `${minutes / 60} h antes` : `${minutes} min antes`
+}
+
+/** Hora por defecto de un recordatorio nuevo: próximo cuarto de hora + 30 min. */
+export function defaultReminderWhen(now = Date.now()) {
+  const d = new Date(now + 30 * 60000)
+  d.setSeconds(0, 0)
+  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15)
+  return { date: dayKey(d), time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+}
+
+function cleanRemindBefore(v) {
+  const n = Number(v)
+  return v !== '' && v != null && Number.isInteger(n) && n >= 0 && n <= 10080 ? n : undefined
+}
+
 export function categoryOf(id) {
   return REMINDER_CATEGORIES.find((c) => c.id === id) || REMINDER_CATEGORIES[REMINDER_CATEGORIES.length - 1]
 }
@@ -62,7 +103,7 @@ export function timeLabel(time) {
   return `${hour12}:${String(m).padStart(2, '0')} ${suffix}`
 }
 
-export function newReminder({ text, dueDate = '', dueTime = '', category = 'general', important = false, sale = null }) {
+export function newReminder({ text, dueDate = '', dueTime = '', category = 'general', important = false, sale = null, remindBefore = DEFAULT_REMIND_BEFORE }) {
   const r = {
     id: `r_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     text: String(text || '').trim(),
@@ -73,6 +114,7 @@ export function newReminder({ text, dueDate = '', dueTime = '', category = 'gene
     done: false,
     createdAt: new Date().toISOString(),
   }
+  r.remindBefore = cleanRemindBefore(remindBefore) ?? DEFAULT_REMIND_BEFORE
   const clean = cleanSale(sale)
   if (clean) r.sale = clean
   return r
@@ -211,6 +253,7 @@ export function loadReminders(merchantId) {
         done: Boolean(r.done),
         createdAt: r.createdAt || new Date().toISOString(),
         updatedAt: r.updatedAt || r.createdAt || new Date(0).toISOString(),
+        ...(cleanRemindBefore(r.remindBefore) !== undefined ? { remindBefore: cleanRemindBefore(r.remindBefore) } : {}),
         ...(cleanSale(r.sale) ? { sale: cleanSale(r.sale) } : {}),
       }))
   } catch {
@@ -315,6 +358,7 @@ function toRow(r) {
     important: Boolean(r.important),
     done: Boolean(r.done),
     sale: r.sale || null,
+    remind_before: r.remindBefore ?? null,
     deleted: false,
     created_at: r.createdAt,
     updated_at: r.updatedAt,
@@ -334,6 +378,8 @@ function fromRow(row) {
     updatedAt: row.updated_at || row.created_at,
     deleted: Boolean(row.deleted),
   }
+  const before = cleanRemindBefore(row.remind_before)
+  if (before !== undefined) r.remindBefore = before
   const sale = cleanSale(row.sale)
   if (sale) r.sale = sale
   return r
@@ -418,7 +464,12 @@ async function doSync(merchantId, getClient) {
     ...markDeleted.map(({ base, at }) => ({ ...toRow(base), deleted: true, updated_at: at })),
   ]
   if (rows.length) {
-    const { error: upErr } = await supabase.from('merchant_reminders').upsert(rows)
+    let { error: upErr } = await supabase.from('merchant_reminders').upsert(rows)
+    // Base sin la columna del aviso previo (falta el SQL del 2026-12-20): se
+    // sube igual, sin ese dato, para no romper la sincronización.
+    if (upErr && /remind_before/i.test(`${upErr.message} ${upErr.details || ''}`)) {
+      ;({ error: upErr } = await supabase.from('merchant_reminders').upsert(rows.map(({ remind_before: _rb, ...rest }) => rest)))
+    }
     if (upErr) return setStatus('error'), syncStatus
   }
   // Las marcas de borrado ya quedaron en la cuenta: se olvidan aquí.

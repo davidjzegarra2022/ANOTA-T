@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import OrderItemsEditor from './OrderItemsEditor'
+import { cleanItems, emptyItem } from '../utils/orderItems'
 import AgencySearch from './AgencySearch'
 import DatePicker from './DatePicker'
 import { IconCalendar, IconCheck, IconChevronDown, IconWhatsapp } from './icons'
@@ -157,8 +159,10 @@ function SuspendedNotice({ merchant }) {
   )
 }
 
-export default function ShippingForm({ merchant, onSubmit, suspended = false }) {
+export default function ShippingForm({ merchant, onSubmit, suspended = false, orderDetails = false }) {
   const [form, setForm] = useState(initialState)
+  // Detalle del pedido (tiendas Pro): qué está comprando el cliente.
+  const [items, setItems] = useState(() => [emptyItem()])
   const [touched, setTouched] = useState({})
   const [attempted, setAttempted] = useState(false)
   // "Te conocemos": aviso cuando el DNI ya compró antes en esta tienda.
@@ -318,6 +322,7 @@ export default function ShippingForm({ merchant, onSubmit, suspended = false }) 
       paymentMethod: cleanText(form.paymentMethod, 50),
       notes: cleanText(form.notes, 500),
       shippingDate: form.shippingDate,
+      items: orderDetails ? cleanItems(items) : [],
     })
     setSubmitting(false)
     // En éxito, el componente padre cambia a la pantalla de resumen. Si algo
@@ -492,6 +497,13 @@ export default function ShippingForm({ merchant, onSubmit, suspended = false }) 
 
       {form.deliveryMethod && (
         <div className="animate-fade-in-up space-y-5">
+          {orderDetails && (
+            <fieldset className="rounded-2xl border border-slate-200 bg-surface/60 p-3.5">
+              <legend className="px-1 text-sm font-bold text-navy">🛒 Detalle de tu pedido</legend>
+              <p className="mb-2.5 text-xs text-muted">Opcional: anota qué productos pides, cuántos y su precio si lo sabes.</p>
+              <OrderItemsEditor items={items} onChange={setItems} idPrefix="form-item" />
+            </fieldset>
+          )}
           <TextField
             label="Notas / Observaciones para el repartidor"
             maxLength={500}

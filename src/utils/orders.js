@@ -3,6 +3,7 @@
 // llena un cliente final queda registrado y ligado al negociante dueño del
 // link — es lo que alimenta Envíos, Clientes y Panel Pro.
 import { getSupabaseClient } from './supabaseClient'
+import { cleanItems } from './orderItems'
 
 function fromRow(row) {
   return {
@@ -39,6 +40,8 @@ function fromRow(row) {
     courierRegisteredAt: row.courier_registered_at || null,
     courierDeliveredAt: row.courier_delivered_at || null,
     courierCheckedAt: row.courier_checked_at || null,
+    // Detalle del pedido (plan Pro, sql/2026-12-20-aviso-previo-y-detalle-de-pedido.sql).
+    items: Array.isArray(row.items) ? cleanItems(row.items) : [],
   }
 }
 
@@ -82,6 +85,15 @@ export async function createOrder(merchantId, form) {
         await supabase.rpc('set_order_seller', { p_code: created.tracking_code, p_seller: sellerRef })
       } catch {
         // sin vendedor asignado
+      }
+    }
+    // Detalle del pedido (solo tiendas Pro; el servidor lo vuelve a comprobar).
+    const items = cleanItems(form.items)
+    if (items.length && created?.tracking_code) {
+      try {
+        await supabase.rpc('set_order_items', { p_code: created.tracking_code, p_items: items })
+      } catch {
+        // el pedido queda guardado sin detalle
       }
     }
     return {
@@ -270,6 +282,21 @@ export async function updateOrderAmount(id, amount) {
   const { error } = await supabase.from('orders').update({ amount: value }).eq('id', id)
   if (error) return { ok: false, error: error.message }
   return { ok: true, amount: value }
+}
+
+/** Guarda el detalle del pedido (lo edita el negociante en Ver resumen). */
+export async function updateOrderItems(id, items) {
+  const supabase = await getSupabaseClient()
+  if (!supabase) return { ok: false, error: 'Supabase no está configurado.' }
+  const clean = cleanItems(items)
+  const { error } = await supabase.from('orders').update({ items: clean.length ? clean : null }).eq('id', id)
+  if (error) {
+    if (/items/i.test(`${error.message} ${error.details || ''}`) && /column|schema/i.test(error.message)) {
+      return { ok: false, error: 'Falta correr el SQL del detalle de pedido en Supabase (sql/2026-12-20-aviso-previo-y-detalle-de-pedido.sql).' }
+    }
+    return { ok: false, error: error.message }
+  }
+  return { ok: true, items: clean }
 }
 
 export async function updateOrderStatus(id, status) {

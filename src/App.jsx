@@ -14,7 +14,7 @@ const LandingPage = lazy(() => import('./components/LandingPage'))
 const ShippingForm = lazy(() => import('./components/ShippingForm'))
 const SuccessScreen = lazy(() => import('./components/SuccessScreen'))
 const TrackingPage = lazy(() => import('./components/TrackingPage'))
-import { fetchMerchantBySlug, fetchSellerPublic } from './utils/merchantProfile'
+import { fetchMerchantBySlug, fetchOrderDetailsEnabled, fetchSellerPublic } from './utils/merchantProfile'
 import { createOrder } from './utils/orders'
 import { setPageMeta, metaForPath } from './utils/pageMeta'
 import { readSellerFromSearch } from './utils/sellers'
@@ -66,6 +66,8 @@ function PublicShippingRoute({ slug }) {
   const [sellerRef] = useState(() => readSellerFromSearch(window.location.search))
   const [seller, setSeller] = useState(null)
   const sellerPromise = useRef(null)
+  // Tiendas Pro: el cliente puede escribir el detalle de su pedido.
+  const [orderDetails, setOrderDetails] = useState(false)
 
   useEffect(() => {
     fetchMerchantBySlug(slug).then((m) => {
@@ -74,6 +76,7 @@ function PublicShippingRoute({ slug }) {
       // El título de la pestaña y lo que se comparte llevan el nombre de la
       // tienda, no el genérico de la app.
       if (m?.businessName) setPageMeta({ title: `${m.businessName} · Formulario de envío` })
+      if (m?.id) fetchOrderDetailsEnabled(m.id).then(setOrderDetails)
     })
     if (sellerRef) {
       sellerPromise.current = fetchSellerPublic(slug, sellerRef)
@@ -165,7 +168,7 @@ function PublicShippingRoute({ slug }) {
                 </p>
               )}
               <Suspense fallback={<FormSkeleton />}>
-                <ShippingForm merchant={merchant} onSubmit={handleSubmit} suspended={suspended} />
+                <ShippingForm merchant={merchant} onSubmit={handleSubmit} suspended={suspended} orderDetails={orderDetails} />
               </Suspense>
             </>
           )}
