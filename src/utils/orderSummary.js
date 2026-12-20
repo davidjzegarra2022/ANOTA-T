@@ -3,6 +3,7 @@
 // Una sola fuente de verdad para los tres, así no se desincronizan.
 import { dateFieldLabel } from './dates'
 import { ORDER_STATUS_LABELS } from './orders'
+import { cleanItems, itemLine, itemsTotal, money } from './orderItems'
 
 const DELIVERY_LABELS = {
   store: 'Retiro en tienda',
@@ -99,6 +100,14 @@ export function orderSummarySections(order) {
         ['Provincia / Distrito', order.provinceDistrict],
         ['Referencia', order.reference],
       ],
+    },
+    {
+      title: 'Detalle del pedido',
+      fields: (() => {
+        const items = cleanItems(order.items)
+        const total = itemsTotal(items)
+        return [...items.map((it, i) => [`${i + 1}.`, itemLine(it)]), ...(total != null ? [['Total', money(total)]] : [])]
+      })(),
     },
     {
       title: 'Pago y notas',

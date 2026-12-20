@@ -51,7 +51,7 @@ export default async function handler(req, res, { fetchImpl = fetch, webpushImpl
       }
     })
 
-    // tick: aviso adelantado, 6 horas antes de la hora pactada
+    // tick: aviso previo (la anticipación que eligió cada recordatorio)
     const early = (await rpc(cfg, fetchImpl, 'push_claim_advance_reminders')) || []
     const earlyByMerchant = new Map()
     for (const r of early) earlyByMerchant.set(r.merchant_id, [...(earlyByMerchant.get(r.merchant_id) || []), r])
@@ -59,9 +59,11 @@ export default async function handler(req, res, { fetchImpl = fetch, webpushImpl
       const list = earlyByMerchant.get(mid) || []
       if (!list.length) return null
       const r0 = list[0]
-      const hours = Math.max(1, Math.round(Number(r0.hours_left) || 6))
+      // minutes_left llega con el SQL del aviso previo (2026-12-20); antes solo hours_left.
+      const mins = Number(r0.minutes_left) || Math.max(1, Math.round(Number(r0.hours_left) || 6)) * 60
+      const lead = mins < 60 ? `${mins} min` : mins < 1440 ? `${Math.round(mins / 60)} h` : `${Math.round(mins / 1440) === 1 ? '1 día' : `${Math.round(mins / 1440)} días`}`
       return {
-        title: list.length === 1 ? `⏰ En ${hours} h: ${r0.text}` : `⏰ ${list.length} recordatorios próximos`,
+        title: list.length === 1 ? `⏰ En ${lead}: ${r0.text}` : `⏰ ${list.length} recordatorios próximos`,
         body:
           list.length === 1
             ? [`Pactado para las ${String(r0.due_time || '').slice(0, 5)}`, phoneText(r0.phone), r0.note ? `📝 ${r0.note}` : ''].filter(Boolean).join(' · ')

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  DEFAULT_REMIND_BEFORE,
+  REMIND_BEFORE_OPTIONS,
   REMINDER_CATEGORIES,
   REMINDER_FILTERS,
   categoryOf,
   countReminders,
   dayKey,
+  defaultReminderWhen,
   dueLabel,
   filterReminders,
   groupReminders,
@@ -12,8 +15,11 @@ import {
   newReminder,
   saveReminders,
   timeLabel,
+  remindBeforeLabel,
+  remindBeforeOf,
   reminderSyncStatus,
 } from '../../utils/reminders'
+import { enablePush, pushState } from '../../utils/push'
 import { buildWhatsAppUrl } from '../../utils/whatsapp'
 import ActivityReminderDialog from './ActivityReminderDialog'
 import { IconBell, IconCheck, IconChevronLeft, IconChevronRight, IconLock, IconStar, IconTrash } from '../icons'
@@ -50,7 +56,12 @@ export default function RecordatoriosPage({ merchant, locked = false, onUpgrade 
   const merchantId = merchant?.id
   const today = dayKey()
   const [items, setItems] = useState(() => loadReminders(merchantId))
-  const [draft, setDraft] = useState({ text: '', date: today, time: '', category: 'envios', important: false })
+  // Hora por defecto (próximo cuarto de hora): un recordatorio sin hora solo
+  // avisaba en los resúmenes del día y parecía que «no notificaba».
+  const [draft, setDraft] = useState(() => {
+    const when = defaultReminderWhen()
+    return { text: '', date: when.date, time: when.time, category: 'envios', important: false, remindBefore: DEFAULT_REMIND_BEFORE }
+  })
   const [filter, setFilter] = useState('todos')
   const [dayFilter, setDayFilter] = useState(null)
   const [month, setMonth] = useState(() => new Date())
@@ -111,8 +122,8 @@ export default function RecordatoriosPage({ merchant, locked = false, onUpgrade 
       return
     }
     setError(null)
-    setItems((list) => [...list, newReminder({ ...draft, text, dueDate: draft.date })])
-    setDraft((d) => ({ ...d, text: '', time: '' }))
+    setItems((list) => [...list, newReminder({ ...draft, text, dueDate: draft.date, dueTime: draft.time, remindBefore: draft.time ? draft.remindBefore : 0 })])
+    setDraft((d) => ({ ...d, text: '' }))
   }
 
   function toggle(id, patch) {
@@ -159,6 +170,8 @@ export default function RecordatoriosPage({ merchant, locked = false, onUpgrade 
           </button>
         </div>
       </div>
+
+      {!locked && <PushStatusBanner />}
 
       {adding && <ActivityReminderDialog onClose={() => setAdding(false)} onCreate={(reminder) => setItems((list) => [...list, reminder])} />}
 
@@ -217,6 +230,25 @@ export default function RecordatoriosPage({ merchant, locked = false, onUpgrade 
                 aria-label="Hora"
                 className="input-field w-auto min-w-0 max-w-full py-2 text-[13px]"
               />
+              <label
+                className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-xl border border-slate-200 bg-white py-0.5 pl-2.5 text-[13px] ${draft.time ? '' : 'opacity-50'}`}
+                title={draft.time ? 'Aviso previo' : 'Elige una hora para recibir un aviso previo'}
+              >
+                <IconClock className="h-4 w-4 shrink-0 text-brand-dark" />
+                <select
+                  value={draft.time ? draft.remindBefore : 0}
+                  disabled={!draft.time}
+                  onChange={(e) => setDraft((d) => ({ ...d, remindBefore: Number(e.target.value) }))}
+                  aria-label="Aviso previo"
+                  className="min-w-0 bg-transparent py-1.5 pr-2 font-semibold text-ink focus:outline-none"
+                >
+                  {REMIND_BEFORE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.value ? `Avisar ${o.label}` : o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <select
                 value={draft.category}
                 onChange={(e) => setDraft((d) => ({ ...d, category: e.target.value }))}
@@ -241,6 +273,13 @@ export default function RecordatoriosPage({ merchant, locked = false, onUpgrade 
               </button>
             </div>
 
+            <p className="mt-2 text-[11.5px] text-muted">
+              {draft.time
+                ? `Te avisamos ${draft.remindBefore ? `${remindBeforeLabel(draft.remindBefore)} y ` : ''}a las ${timeLabel(draft.time)}.`
+                : draft.date
+                  ? 'Sin hora: te avisamos ese día a las 9:00 a.m.'
+                  : 'Sin fecha: aparece en tu lista y en los resúmenes de pendientes.'}
+            </p>
             {error && <p className="mt-2 text-xs font-semibold text-red-600">{error}</p>}
           </form>
 
@@ -424,6 +463,7 @@ function ReminderRow({ reminder, today, onToggle, onRemove }) {
   const category = categoryOf(reminder.category)
   const overdue = !reminder.done && reminder.dueDate && reminder.dueDate < today
   const meta = [dueLabel(reminder.dueDate, today), timeLabel(reminder.dueTime)].filter(Boolean).join(' · ')
+  const before = reminder.dueTime && !reminder.done ? remindBeforeLabel(remindBeforeOf(reminder)) : ''
 
   return (
     <li className="group flex items-start gap-2.5 px-3 py-2.5 transition hover:bg-surface/70">
@@ -447,6 +487,11 @@ function ReminderRow({ reminder, today, onToggle, onRemove }) {
             {category.label}
           </span>
           <span className={overdue ? 'font-bold text-red-600' : ''}>· {meta}</span>
+          {before && (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-brand/15 px-1.5 py-0.5 font-semibold text-navy">
+              <IconClock className="h-3 w-3" /> {before}
+            </span>
+          )}
         </p>
         {reminder.sale && <SaleDetails sale={reminder.sale} />}
       </div>
@@ -472,5 +517,65 @@ function ReminderRow({ reminder, today, onToggle, onRemove }) {
         <IconTrash className="h-4 w-4" />
       </button>
     </li>
+  )
+}
+
+function IconClock({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2.5 2.5" />
+      <path d="M5 3 2 6" />
+      <path d="m22 6-3-3" />
+    </svg>
+  )
+}
+
+/**
+ * Aviso si este dispositivo no recibe notificaciones con la app cerrada: sin
+ * push activo, los recordatorios solo suenan con el panel abierto.
+ */
+function PushStatusBanner() {
+  const [state, setState] = useState('checking')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  useEffect(() => {
+    let alive = true
+    pushState()
+      .then((s) => alive && setState(s))
+      .catch(() => alive && setState('unsupported'))
+    return () => {
+      alive = false
+    }
+  }, [])
+  if (state === 'checking' || state === 'on' || state === 'unsupported') return null
+  async function activate() {
+    setBusy(true)
+    setMsg(null)
+    const res = await enablePush().catch(() => ({ ok: false, error: 'No se pudieron activar los avisos.' }))
+    setBusy(false)
+    if (res.ok) setState('on')
+    else setMsg(res.error)
+  }
+  return (
+    <div role="status" className="card flex flex-wrap items-center gap-3 border-amber-300 bg-amber-50 p-3.5">
+      <span className="text-xl" aria-hidden="true">🔕</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold text-navy">Este dispositivo no recibe avisos con la app cerrada</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted">
+          {state === 'needs-install'
+            ? 'En iPhone primero instala ANOTA-T: Safari → Compartir → «Agregar a inicio», ábrela desde ahí y activa los avisos.'
+            : state === 'denied'
+              ? 'Bloqueaste las notificaciones. Actívalas en los ajustes del navegador para este sitio.'
+              : 'Sin esto, tus recordatorios solo suenan mientras tienes el panel abierto.'}
+        </p>
+        {msg && <p className="mt-1 text-xs font-semibold text-red-600">{msg}</p>}
+      </div>
+      {state === 'off' && (
+        <button type="button" onClick={activate} disabled={busy} className="btn btn-primary shrink-0 !py-2 text-xs">
+          {busy ? 'Activando…' : 'Activar avisos'}
+        </button>
+      )}
+    </div>
   )
 }

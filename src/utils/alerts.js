@@ -8,19 +8,25 @@
 //   * cuando entra un pedido nuevo mientras el panel está abierto.
 // Todo se calcula aquí con funciones puras (fáciles de probar); lo que ya se
 // avisó se recuerda en este navegador para no repetir.
-import { dayKey } from './reminders'
+import { dayKey, remindBeforeOf } from './reminders'
 
 export const ALERT_HOURS = [9, 13, 18]
 
-// Aviso adelantado: desde 6 horas antes hasta 1 hora antes de la hora pactada.
-// Si el panel se abre dentro de esa ventana, avisa igual (una sola vez).
+// Aviso previo: cada recordatorio elige cuánto antes avisar (10 min, 1 h,
+// 1 día…; los antiguos, 6 h). Si el panel se abre dentro de esa ventana,
+// avisa igual (una sola vez). Los recordatorios sin hora avisan a las 9:00.
 export const ADVANCE_HOURS = 6
-export const MIN_ADVANCE_HOURS = 1
+export const DEFAULT_DAY_TIME = '09:00'
 
-/** Momento local exacto de un recordatorio con día y hora ('AAAA-MM-DD', 'HH:MM'). */
-export function reminderAt(r) {
-  if (!r?.dueDate || !r?.dueTime) return null
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(r.dueTime).trim())
+/**
+ * Momento local exacto de un recordatorio con día y hora ('AAAA-MM-DD', 'HH:MM').
+ * Con `allDay`, los que solo tienen día cuentan a las 9:00.
+ */
+export function reminderAt(r, { allDay = false } = {}) {
+  if (!r?.dueDate) return null
+  const time = r.dueTime || (allDay ? DEFAULT_DAY_TIME : '')
+  if (!time) return null
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(time).trim())
   if (!m) return null
   const [y, mo, d] = String(r.dueDate).split('-').map(Number)
   if (!y || !mo || !d) return null
@@ -29,18 +35,31 @@ export function reminderAt(r) {
 }
 
 /**
- * Recordatorios que toca avisar 6 horas antes: su hora cae entre 1 y 6 horas
- * desde `now` y todavía no se avisaron con la clave `adv:<id>`. La clave es
- * distinta de la del aviso a la hora exacta, así suenan las dos veces.
+ * Recordatorios cuyo aviso previo ya toca: faltan como mucho los minutos que
+ * eligió (`remindBefore`) y su hora todavía no llega. Se recuerdan con la
+ * clave `adv:<id>`, distinta de la del aviso a la hora exacta, así suenan las
+ * dos veces.
  */
 export function advanceReminderDue(list, now = new Date(), notified = []) {
-  const min = now.getTime() + MIN_ADVANCE_HOURS * 60 * 60 * 1000
-  const max = now.getTime() + ADVANCE_HOURS * 60 * 60 * 1000
   return (list || []).filter((r) => {
     if (r.done || notified.includes(`adv:${r.id}`)) return false
+    const before = remindBeforeOf(r)
+    if (!before) return false
     const at = reminderAt(r)
-    return at ? at.getTime() >= min && at.getTime() <= max : false
+    if (!at) return false
+    const left = at.getTime() - now.getTime()
+    return left > 60 * 1000 && left <= before * 60 * 1000
   })
+}
+
+/** Cuánto falta, en palabras: '15 min', '2 h', '1 día'. */
+export function leadLabel(ms) {
+  const min = Math.max(1, Math.round(ms / 60000))
+  if (min < 60) return `${min} min`
+  const h = Math.round(min / 60)
+  if (h < 24) return `${h} h`
+  const d = Math.round(h / 24)
+  return d === 1 ? '1 día' : `${d} días`
 }
 
 /** Recordatorios que piden atención: vencidos, de hoy, o importantes sin fecha. */
@@ -76,11 +95,14 @@ export function dueSlot(now, shown = []) {
   return shown.includes(key) ? null : key
 }
 
-/** Recordatorios de hoy cuya hora ya llegó y que todavía no se avisaron. */
+/**
+ * Recordatorios de hoy cuya hora ya llegó y que todavía no se avisaron. Los
+ * que solo tienen día avisan a las 9:00 (igual que el push del servidor).
+ */
 export function timedReminderDue(list, now, notified = []) {
   const today = dayKey(now)
   const t = hhmm(now)
-  return (list || []).filter((r) => !r.done && r.dueDate === today && r.dueTime && r.dueTime <= t && !notified.includes(r.id))
+  return (list || []).filter((r) => !r.done && r.dueDate === today && (r.dueTime || DEFAULT_DAY_TIME) <= t && !notified.includes(r.id))
 }
 
 /** Pedidos registrados después de la última vez que se miró Envíos. */

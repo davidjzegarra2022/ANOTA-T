@@ -82,6 +82,20 @@ test('tick: aviso adelantado 6 horas antes del recordatorio', async () => {
   expect(sb.calls.find((c) => c.name === 'push_claim_advance_reminders').headers.Authorization).toBe('Bearer svc')
 })
 
+test('tick: aviso previo elegido (minutos) — "En 30 min"', async () => {
+  const sb = fakeSupabase({
+    push_claim_due_reminders: [],
+    push_claim_advance_reminders: [{ merchant_id: M1, reminder_id: 'r_3', text: 'Llamar a Juan', phone: null, note: null, due_time: '14:00', hours_left: 1, minutes_left: 30 }],
+    push_subscriptions_for: [subs[0]],
+    push_mark_sent: null,
+    push_claim_summaries: [],
+  })
+  const wp = fakeWebpush()
+  const res = fakeRes()
+  await dispatch({ method: 'POST', headers: { 'x-push-secret': 'sek' }, body: { type: 'tick' } }, res, { env, fetchImpl: sb.fetchImpl, webpushImpl: wp, now: new Date('2026-11-08T18:30:00Z') })
+  expect(wp.sent[0].payload.title).toBe('⏰ En 30 min: Llamar a Juan')
+})
+
 test('tick a las 13:00 de Lima: pide el resumen del turno', async () => {
   const sb = fakeSupabase({ push_claim_due_reminders: [], push_claim_summaries: [{ merchant_id: M1, pending: 3, first_text: 'Llamar a Jessica' }], push_subscriptions_for: [subs[0]], push_mark_sent: null })
   const wp = fakeWebpush()

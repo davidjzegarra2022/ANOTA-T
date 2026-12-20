@@ -6,6 +6,7 @@ import { ORDER_STATUS_LABELS } from '../utils/orders'
 import { sellerWhatsAppWithCountry } from '../utils/sellers'
 import { trackingLink } from '../utils/tracking'
 import { buildWhatsAppSummary, buildWhatsAppUrl } from '../utils/whatsapp'
+import { itemsLines } from '../utils/orderItems'
 import { IconArrowLeft, IconCheck, IconCopy, IconWhatsapp } from './icons'
 
 const DELIVERY_TITLES = {
@@ -157,6 +158,15 @@ export default function SuccessScreen({ form, merchant, onNewOrder, onBackToPane
           )}
 
           {form.notes && <Row icon="🗒️">{form.notes}</Row>}
+          {itemsLines(form.items).length > 0 && (
+            <Row icon="🛒">
+              {itemsLines(form.items).map((l) => (
+                <span key={l} className="block">
+                  {l}
+                </span>
+              ))}
+            </Row>
+          )}
         </div>
 
         {(form.courier || form.shippingDate) && (

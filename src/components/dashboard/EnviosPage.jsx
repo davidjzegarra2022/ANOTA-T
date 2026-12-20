@@ -574,6 +574,7 @@ export default function EnviosPage({ merchant, proEnabled = false, onUpgrade }) 
       {summaryOrder && (
         <OrderSummaryModal
           order={summaryOrder}
+          proEnabled={proEnabled}
           onClose={() => setSummaryOrder(null)}
           onAmountSaved={(id, amount) => setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, amount } : o)))}
           onOrderPatched={(id, patch) => setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)))}

@@ -7,6 +7,7 @@ import {
   newOrdersSince,
   notificationsSupported,
   pendingReminders,
+  leadLabel,
   reminderAt,
   saveAlertState,
   systemNotify,
@@ -30,8 +31,9 @@ function limaDayOf(iso) {
  *  - recordatorios vencidos, de hoy o importantes (solo plan Pro);
  *  - pedidos nuevos desde la última vez que se miró Envíos.
  * Se mueve (animación) mientras haya algo pendiente, y abre una ventanita de
- * aviso al iniciar sesión, a las 9:00, 13:00 y 18:00, 6 horas antes de cada
- * recordatorio con hora, a su hora exacta y cuando entra un pedido.
+ * aviso al iniciar sesión, a las 9:00, 13:00 y 18:00, con el aviso previo que
+ * eligió cada recordatorio, a su hora exacta (los que no tienen hora, a las
+ * 9:00) y cuando entra un pedido.
  */
 export default function NotificationBell({ merchant, remindersEnabled, currentTab, onGoTo, compact = false }) {
   const merchantId = merchant.id
@@ -146,20 +148,21 @@ export default function NotificationBell({ merchant, remindersEnabled, currentTa
       if (timed.length) {
         persist({ notified: [...stateRef.current.notified, ...timed.map((r) => r.id)] })
         const r = timed[0]
-        systemNotify(`⏰ ${r.text}`, [`Recordatorio de las ${timeLabel(r.dueTime)}`, extra(r)].filter(Boolean).join(' · '))
-        setPopup({ kind: 'timed', title: 'Es hora de tu recordatorio', lines: timed.flatMap((t) => [`${timeLabel(t.dueTime)} · ${t.text}`, extra(t)].filter(Boolean)) })
+        const when = (t) => (t.dueTime ? timeLabel(t.dueTime) : 'Hoy')
+        systemNotify(`⏰ ${r.text}`, [r.dueTime ? `Recordatorio de las ${timeLabel(r.dueTime)}` : 'Recordatorio de hoy', extra(r)].filter(Boolean).join(' · '))
+        setPopup({ kind: 'timed', title: 'Es hora de tu recordatorio', lines: timed.flatMap((t) => [`${when(t)} · ${t.text}`, extra(t)].filter(Boolean)) })
       } else if (advance.length) {
-        // Aviso adelantado: 6 horas antes (o al abrir el panel dentro de la
-        // ventana de 1 a 6 horas antes). Lleva su propia clave para que el
+        // Aviso previo: con la anticipación que eligió cada recordatorio (o al
+        // abrir el panel dentro de esa ventana). Lleva su propia clave para que el
         // aviso de la hora exacta siga sonando después.
         persist({ notified: [...stateRef.current.notified, ...advance.map((r) => `adv:${r.id}`)] })
         const ordered = [...advance].sort((x, y) => reminderAt(x) - reminderAt(y))
         const a = ordered[0]
-        const hours = Math.max(1, Math.round((reminderAt(a).getTime() - now.getTime()) / 3_600_000))
-        systemNotify(`⏰ En ${hours} h: ${a.text}`, [`Recordatorio de las ${timeLabel(a.dueTime)}`, extra(a)].filter(Boolean).join(' · '))
+        const lead = leadLabel(reminderAt(a).getTime() - now.getTime())
+        systemNotify(`⏰ En ${lead}: ${a.text}`, [`Recordatorio de las ${timeLabel(a.dueTime)}`, extra(a)].filter(Boolean).join(' · '))
         setPopup({
           kind: 'advance',
-          title: advance.length === 1 ? (hours === 1 ? 'Tu recordatorio es en 1 hora' : `Tu recordatorio es en ${hours} horas`) : 'Tienes recordatorios próximos',
+          title: advance.length === 1 ? `Tu recordatorio es en ${lead}` : 'Tienes recordatorios próximos',
           lines: ordered.flatMap((t) => [`${timeLabel(t.dueTime)} · ${t.text}`, extra(t)].filter(Boolean)),
         })
       } else if (slot) {

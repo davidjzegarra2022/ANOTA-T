@@ -234,6 +234,17 @@ export async function ensureLightLogo(merchant) {
   }
 }
 
+/**
+ * ¿La tienda tiene plan Pro? El formulario público lo usa para mostrar la
+ * sección «Detalle de tu pedido». Si la función aún no existe, no se muestra.
+ */
+export async function fetchOrderDetailsEnabled(merchantId) {
+  const supabase = await getSupabaseClient()
+  if (!supabase || !merchantId) return false
+  const { data, error } = await supabase.rpc('merchant_is_pro', { p_id: merchantId })
+  return !error && data === true
+}
+
 /** ¿El formulario público de este negociante está recibiendo pedidos? (false = suscripción vencida o cuenta desactivada) */
 export async function fetchAcceptingOrders(merchantId) {
   const supabase = await getSupabaseClient()
