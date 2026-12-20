@@ -10,9 +10,10 @@ import {
   limaTodayText,
 } from '../utils/adminMerchants'
 import { IconCheck, IconX } from './icons'
+import { ANNUAL_DAYS, annualPrice } from '../utils/annualPlans'
 
 const METHODS = ['Yape', 'Plin', 'Transferencia', 'Efectivo', 'Otro']
-const DAY_PRESETS = [7, 15, 30, 90]
+const DAY_PRESETS = [7, 15, 30, 90, ANNUAL_DAYS]
 const ADJUST_PRESETS = [-30, -7, -1, 1, 7, 30]
 const DAY_MS = 86400000
 
@@ -81,7 +82,8 @@ export default function AdminPaymentsDialog({ merchant, plans, onClose, onSaved 
 
   // El monto se sugiere solo (precio por día × días) hasta que el admin lo cambie.
   useEffect(() => {
-    if (!amountTouched && plan) setAmount((plan.pricePerDay * (Number(days) || 0)).toFixed(2))
+    // 365 días = plan anual (precio con descuento de la página principal).
+    if (!amountTouched && plan) setAmount((Number(days) === ANNUAL_DAYS ? annualPrice(plan.pricePerDay) ?? 0 : plan.pricePerDay * (Number(days) || 0)).toFixed(2))
   }, [plan, days, amountTouched])
 
   async function submit(e) {
@@ -223,7 +225,7 @@ export default function AdminPaymentsDialog({ merchant, plans, onClose, onSaved 
                     onClick={() => setDays(d)}
                     className={`rounded-lg px-3 py-1.5 text-sm font-bold ${Number(days) === d ? 'bg-brand text-navy' : 'border border-slate-300 bg-white text-navy hover:bg-surface'}`}
                   >
-                    {d} días
+                    {d === ANNUAL_DAYS ? '1 año' : `${d} días`}
                   </button>
                 ))}
                 <input type="number" min={1} max={3650} value={days} onChange={(e) => setDays(e.target.value)} aria-label="Otro número de días" className="input-field w-24" />

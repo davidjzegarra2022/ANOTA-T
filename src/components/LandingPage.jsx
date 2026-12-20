@@ -6,6 +6,7 @@ import { fetchActivePlans, TRIAL_DAYS } from '../utils/plans'
 import { codeFromLocation } from '../utils/tracking'
 import { TrackingSearch } from './TrackingPage'
 import InstallAppButton from './InstallAppButton'
+import AnnualCalculator from './AnnualCalculator'
 import { supportWhatsAppUrl } from '../utils/support'
 import { IconCheck, IconWhatsapp } from './icons'
 
@@ -221,6 +222,7 @@ export default function LandingPage() {
                 <PlanCard key={p.id} plan={p} featured={i === plans.length - 1 && plans.length > 1} />
               ))}
             </div>
+            <AnnualCalculator plans={plans} />
           </div>
         </section>
 
